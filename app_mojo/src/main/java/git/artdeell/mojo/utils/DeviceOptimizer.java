@@ -3,14 +3,15 @@ package git.artdeell.mojo.utils;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
-import android.os.PerformanceHintManager;
 import android.util.Log;
+
+import java.lang.reflect.Method;
 
 import git.artdeell.mojo.prefs.LauncherPreferences;
 
 public final class DeviceOptimizer {
     private static final String TAG = "KordinsOptimizer";
-    private static final String KEY_DONE = "kordins_optimized_v6";
+    private static final String KEY_DONE = "kordins_optimized_v7";
 
     private DeviceOptimizer() {}
 
@@ -85,32 +86,53 @@ public final class DeviceOptimizer {
     }
 
     public static void enablePerformanceHint(Context ctx) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        Log.d(TAG, "PerformanceHint not available on Android < 12");
-        return;
-    }
-    try {
-        PerformanceHintManager hintManager =
-            (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
-        if (hintManager == null) {
-            Log.d(TAG, "PerformanceHintManager not available");
+        // Работает только на Android 12+ (API 31)
+        if (Build.VERSION.SDK_INT < 31) {
+            Log.d(TAG, "PerformanceHint: Android < 12, skipping");
             return;
         }
-        long[] threadIds = {Thread.currentThread().getId()};
-        // ПРАВИЛЬНО: getHintSession, а не createSession
-        PerformanceHintManager.HintSession session = hintManager.getHintSession(threadIds);
-        if (session != null) {
-            // setPreferredUpdateRateNanos доступен с Android 13 (API 33)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                session.setPreferredUpdateRateNanos(16_000_000L);
+        try {
+            // Получаем PerformanceHintManager через reflection
+            Class<?> phmClass = Class.forName("android.app.PerformanceHintManager");
+            Object hintManager = ctx.getSystemService("performance_hint");
+            
+            if (hintManager == null) {
+                Log.d(TAG, "PerformanceHintManager not available");
+                return;
             }
-            session.reportActualWorkDuration(16_000_000L);
-            Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
+
+            // Получаем ID текущего потока
+            long[] threadIds = {Thread.currentThread().getId()};
+
+            // Пробуем вызвать getHintSession (Android 12+)
+            Method getHintSession = phmClass.getMethod("getHintSession", long[].class);
+            Object session = getHintSession.invoke(hintManager, (Object) threadIds);
+
+            if (session != null) {
+                // Пробуем вызвать setPreferredUpdateRateNanos (Android 13+)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    try {
+                        Method setRate = session.getClass().getMethod("setPreferredUpdateRateNanos", long.class);
+                        setRate.invoke(session, 16_000_000L);
+                    } catch (Exception e) {
+                        Log.d(TAG, "setPreferredUpdateRateNanos not available");
+                    }
+                }
+
+                // Вызываем reportActualWorkDuration (Android 12+)
+                try {
+                    Method reportDuration = session.getClass().getMethod("reportActualWorkDuration", long.class);
+                    reportDuration.invoke(session, 16_000_000L);
+                } catch (Exception e) {
+                    Log.d(TAG, "reportActualWorkDuration failed: " + e.getMessage());
+                }
+
+                Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
+            }
+        } catch (Exception e) {
+            Log.d(TAG, "PerformanceHint not supported: " + e.getMessage());
         }
-    } catch (Exception e) {
-        Log.e(TAG, "PerformanceHint failed: " + e.getMessage());
     }
-}
 
     public static void enableShaderCache(Context ctx) {
         String cacheDir = ctx.getCacheDir().getAbsolutePath() + "/gl_shaders";

@@ -11,7 +11,7 @@ import git.artdeell.mojo.prefs.LauncherPreferences;
 
 public final class DeviceOptimizer {
     private static final String TAG = "KordinsOptimizer";
-    private static final String KEY_DONE = "kordins_optimized_v7";
+    private static final String KEY_DONE = "kordins_optimized_v10";
 
     private DeviceOptimizer() {}
 
@@ -22,7 +22,11 @@ public final class DeviceOptimizer {
         String m = (Build.MODEL == null ? "" : Build.MODEL).toLowerCase();
         String d = (Build.DEVICE == null ? "" : Build.DEVICE).toLowerCase();
 
-        boolean oppoA17k = m.contains("cph2449") || m.contains("a17k") || d.contains("a17");
+        // OPPO A17k (CPH2449 и CPH2471)
+        boolean oppoA17k = m.contains("cph2449") || m.contains("cph2471") ||
+                          (m.contains("oppo") && (m.contains("a17") || d.contains("a17")));
+
+        // Xiaomi Redmi 14C
         boolean redmi14c = m.contains("2409brn2cy") || m.contains("redmi 14c") || d.contains("redmi");
 
         int resolutionRatio = 100;
@@ -35,31 +39,45 @@ public final class DeviceOptimizer {
             resolutionRatio = 50;
             ram = 768;
             renderer = "opengles2";
-            jvmArgs = "-XX:+UseZGC -XX:+ZGenerational -XX:+UseCompressedOops " +
-                      "-XX:+UseCompressedClassPointers -XX:+AlwaysPreTouch " +
-                      "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 " +
-                      "-XX:+UnlockDiagnosticVMOptions -XX:+DoEscapeAnalysis " +
-                      "-XX:+UseFastJNIAccessors -XX:+UseFastJNICritical " +
-                      "-XX:MaxGCPauseMillis=100 -XX:+DisableExplicitGC " +
-                      "-XX:ParallelGCThreads=1 -XX:+PerfDisableSharedMem " +
-                      "-XX:MaxTenuringThreshold=1";
+            jvmArgs = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=100 " +
+                      "-XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC " +
+                      "-XX:+UseCompressedOops -XX:+UseCompressedClassPointers " +
+                      "-XX:+AlwaysPreTouch -XX:+TieredCompilation -XX:TieredStopAtLevel=1 " +
+                      "-XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 " +
+                      "-XX:ParallelGCThreads=1 -XX:ConcGCThreads=1";
+            Log.d(TAG, "OPPO A17k detected: " + Build.MODEL + " -> 50% res, 768MB RAM");
         } else if (redmi14c) {
             resolutionRatio = 75;
             ram = 2560;
             renderer = "zink";
             bigCore = true;
-            jvmArgs = "-XX:+UseZGC -XX:+ZGenerational -XX:+UseCompressedOops " +
-                      "-XX:+UseCompressedClassPointers -XX:+AlwaysPreTouch " +
-                      "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 " +
-                      "-XX:+UnlockDiagnosticVMOptions -XX:+DoEscapeAnalysis " +
-                      "-XX:+UseFastJNIAccessors -XX:+UseFastJNICritical " +
-                      "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=150 " +
+            jvmArgs = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=150 " +
+                      "-XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC " +
+                      "-XX:+UseCompressedOops -XX:+UseCompressedClassPointers " +
+                      "-XX:+AlwaysPreTouch -XX:+TieredCompilation -XX:TieredStopAtLevel=1 " +
                       "-XX:G1NewSizePercent=35 -XX:G1MaxNewSizePercent=45 " +
                       "-XX:G1HeapRegionSize=16M -XX:G1ReservePercent=25 " +
                       "-XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 " +
                       "-XX:InitiatingHeapOccupancyPercent=10 " +
-                      "-XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 " +
-                      "-XX:G1MixedGCLiveThresholdPercent=85";
+                      "-XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
+            Log.d(TAG, "Redmi 14C detected: " + Build.MODEL + " -> 75% res, 2560MB RAM, Zink");
+        } else {
+            // Универсальные настройки
+            int totalRam = getTotalRamMb();
+            if (totalRam < 3072) {
+                resolutionRatio = 60;
+                ram = 768;
+            } else if (totalRam < 6144) {
+                resolutionRatio = 75;
+                ram = 1536;
+            } else {
+                resolutionRatio = 85;
+                ram = 2048;
+            }
+            jvmArgs = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 " +
+                      "-XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC " +
+                      "-XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
+            Log.d(TAG, "Unknown device: " + Build.MODEL + " (" + totalRam + "MB) -> " + resolutionRatio + "% res, " + ram + "MB RAM");
         }
 
         SharedPreferences.Editor e = p.edit();
@@ -81,35 +99,36 @@ public final class DeviceOptimizer {
         LauncherPreferences.PREF_RAM_ALLOCATION = ram;
         LauncherPreferences.PREF_RENDERER = renderer;
         LauncherPreferences.PREF_CUSTOM_JAVA_ARGS = jvmArgs;
+    }
 
-        Log.d(TAG, "Auto-tuned " + Build.MODEL + " | " + renderer + " | " + ram + "MB");
+    private static int getTotalRamMb() {
+        try {
+            java.io.RandomAccessFile reader = new java.io.RandomAccessFile("/proc/meminfo", "r");
+            String load = reader.readLine();
+            reader.close();
+            String[] totraml = load.split(" kB");
+            return Integer.parseInt(totraml[0].replaceAll("[^\\d]", "")) / 1024;
+        } catch (Exception e) {
+            return 3072;
+        }
     }
 
     public static void enablePerformanceHint(Context ctx) {
-        // Работает только на Android 12+ (API 31)
         if (Build.VERSION.SDK_INT < 31) {
             Log.d(TAG, "PerformanceHint: Android < 12, skipping");
             return;
         }
         try {
-            // Получаем PerformanceHintManager через reflection
             Class<?> phmClass = Class.forName("android.app.PerformanceHintManager");
             Object hintManager = ctx.getSystemService("performance_hint");
-            
             if (hintManager == null) {
                 Log.d(TAG, "PerformanceHintManager not available");
                 return;
             }
-
-            // Получаем ID текущего потока
             long[] threadIds = {Thread.currentThread().getId()};
-
-            // Пробуем вызвать getHintSession (Android 12+)
             Method getHintSession = phmClass.getMethod("getHintSession", long[].class);
             Object session = getHintSession.invoke(hintManager, (Object) threadIds);
-
             if (session != null) {
-                // Пробуем вызвать setPreferredUpdateRateNanos (Android 13+)
                 if (Build.VERSION.SDK_INT >= 33) {
                     try {
                         Method setRate = session.getClass().getMethod("setPreferredUpdateRateNanos", long.class);
@@ -118,15 +137,12 @@ public final class DeviceOptimizer {
                         Log.d(TAG, "setPreferredUpdateRateNanos not available");
                     }
                 }
-
-                // Вызываем reportActualWorkDuration (Android 12+)
                 try {
                     Method reportDuration = session.getClass().getMethod("reportActualWorkDuration", long.class);
                     reportDuration.invoke(session, 16_000_000L);
                 } catch (Exception e) {
                     Log.d(TAG, "reportActualWorkDuration failed: " + e.getMessage());
                 }
-
                 Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
             }
         } catch (Exception e) {

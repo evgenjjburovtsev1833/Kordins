@@ -48,7 +48,7 @@ configurations {
 }
 
 android {
-    namespace 'git.artdeell.mojo'
+    namespace 'git.kordins.launcher'
 
     compileSdk = 36
 

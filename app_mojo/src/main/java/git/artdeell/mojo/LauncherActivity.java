@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.system.Os;
 import android.view.View;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.Toast;
 
@@ -35,6 +37,9 @@ import git.artdeell.mojo.fragments.SelectAuthFragment;
 import git.artdeell.mojo.instances.Instance;
 import git.artdeell.mojo.instances.InstanceInstaller;
 import git.artdeell.mojo.instances.Instances;
+import git.artdeell.mojo.modding.ModInstaller;
+import git.artdeell.mojo.modding.OptimizationManager;
+import git.artdeell.mojo.utils.DeviceOptimizer;
 import git.artdeell.mojo.utils.lifecycle.ContextAwareDoneListener;
 import git.artdeell.mojo.utils.lifecycle.ContextExecutor;
 import git.artdeell.mojo.modding.modpacks.imagecache.IconCacheJanitor;
@@ -47,19 +52,6 @@ import git.artdeell.mojo.tasks.mojson.MoJsonExtras;
 import git.artdeell.mojo.tasks.AsyncVersionList;
 import git.artdeell.mojo.tasks.mojson.MoJsonDownloader;
 import git.artdeell.mojo.utils.NotificationUtils;
-import android.widget.Button;
-import android.widget.FrameLayout;
-import android.net.Uri;
-import git.artdeell.mojo.modding.ModInstaller;
-import git.artdeell.mojo.utils.DeviceOptimizer;
-import git.artdeell.mojo.modding.OptimizationManager;
-import android.widget.Button;
-import android.widget.FrameLayout;
-import android.widget.Toast;
-import git.artdeell.mojo.utils.DeviceOptimizer;
-import git.artdeell.mojo.modding.OptimizationManager;
-import git.artdeell.mojo.instances.Instance;
-import git.artdeell.mojo.instances.Instances;
 
 public class LauncherActivity extends BaseActivity {
     public static final String SETTING_FRAGMENT_TAG = "SETTINGS_FRAGMENT";
@@ -72,7 +64,6 @@ public class LauncherActivity extends BaseActivity {
     private static ActivityResultLauncher<String> mRequestPermissionLauncher;
     private ActivityResultLauncher<String[]> mModPicker;
 
-    /* Allows to switch from one button "type" to another */
     private final FragmentManager.FragmentLifecycleCallbacks mFragmentCallbackListener = new FragmentManager.FragmentLifecycleCallbacks() {
         @Override
         public void onFragmentResumed(@NonNull FragmentManager fm, @NonNull Fragment f) {
@@ -81,26 +72,21 @@ public class LauncherActivity extends BaseActivity {
         }
     };
 
-    /* Listener for the back button in settings */
     private final ExtraListener<String> mBackPreferenceListener = (key, value) -> {
         if(value.equals("true")) onBackPressed();
         return false;
     };
 
-    /* Listener for the auth method selection screen */
     private final ExtraListener<Boolean> mSelectAuthMethod = (key, value) -> {
-        // The "false" value is used to stop auth method selection
         FragmentManager manager = getSupportFragmentManager();
         if(!value || manager.isStateSaved()) return false;
         Fragment fragment = manager.findFragmentById(mFragmentView.getId());
-        // Allow starting the add account only from the main menu, should it be moved to fragment itself ?
         if(!(fragment instanceof MainMenuFragment)) return false;
 
         Tools.swapFragment(this, SelectAuthFragment.class, SelectAuthFragment.TAG, null);
         return false;
     };
 
-    /* Listener for the settings fragment */
     private final View.OnClickListener mSettingButtonListener = v -> {
         FragmentManager manager = getSupportFragmentManager();
         if(manager.isStateSaved()) return;
@@ -108,7 +94,6 @@ public class LauncherActivity extends BaseActivity {
         if(fragment instanceof MainMenuFragment){
             Tools.swapFragment(this, LauncherPreferenceFragment.class, SETTING_FRAGMENT_TAG, null);
         } else{
-            // The setting button doubles as a home button now
             Tools.backToMainMenu(this);
         }
     };
@@ -150,8 +135,6 @@ public class LauncherActivity extends BaseActivity {
     };
 
     private final TaskCountListener mDoubleLaunchPreventionListener = taskCount -> {
-        // Hide the notification that starts the game if there are tasks executing.
-        // Prevents the user from trying to launch the game with tasks ongoing.
         if(taskCount > 0) {
             Tools.runOnUiThread(() ->
                     mNotificationManager.cancel(NotificationUtils.NOTIFICATION_ID_GAME_START)
@@ -159,6 +142,7 @@ public class LauncherActivity extends BaseActivity {
         }
         return false;
     };
+
     @Override
     protected boolean shouldIgnoreNotch() {
         return getResources().getConfiguration().orientation == ORIENTATION_PORTRAIT;
@@ -177,7 +161,7 @@ public class LauncherActivity extends BaseActivity {
 
         try {
             Os.setenv("TMPDIR", Tools.DIR_CACHE.getAbsolutePath(), true);
-         }
+        }
         catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -201,97 +185,66 @@ public class LauncherActivity extends BaseActivity {
         ProgressKeeper.addTaskCountListener((mProgressServiceKeeper = new ProgressServiceKeeper(this)));
 
         mSettingsButton.setOnClickListener(mSettingButtonListener);
-        // Автоматическая оптимизация при запуске
-DeviceOptimizer.enablePerformanceHint(this);
-DeviceOptimizer.enableShaderCache(this);
 
-// Кнопка "⚡ Оптимизировать"
-Button fabOptimize = new Button(this);
-fabOptimize.setText("⚡ ОПТИМИЗИРОВАТЬ");
-fabOptimize.setId(View.generateViewId());
-fabOptimize.setTextSize(14);
-fabOptimize.setPadding(32, 16, 32, 16);
+        // === АВТОМАТИЧЕСКАЯ ОПТИМИЗАЦИЯ ===
+        DeviceOptimizer.enablePerformanceHint(this);
+        DeviceOptimizer.enableShaderCache(this);
 
-FrameLayout.LayoutParams lpOpt = new FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.WRAP_CONTENT,
-        FrameLayout.LayoutParams.WRAP_CONTENT);
-lpOpt.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
-lpOpt.setMargins(24, 24, 24, 160);
+        // === КНОПКИ (root объявлен ОДИН раз) ===
+        FrameLayout root = findViewById(android.R.id.content);
 
-fabOptimize.setOnClickListener(v -> {
-    Instance inst = Instances.loadSelectedInstance();
-    if (inst == null || inst.versionId == null) {
-        Toast.makeText(this, "Сначала выбери версию игры!", Toast.LENGTH_LONG).show();
-        return;
-    }
-    
-    Toast.makeText(this, "🔍 Устанавливаю моды оптимизации...", Toast.LENGTH_LONG).show();
-    
-    OptimizationManager.autoInstallMods(this, inst.versionId,
-        new OptimizationManager.Callback() {
-            @Override
-            public void onProgress(String msg) {
-                Toast.makeText(LauncherActivity.this, msg, Toast.LENGTH_SHORT).show();
-            }
-            
-            @Override
-            public void onDone(int ok, int fail) {
-                String result = "✅ Готово! Установлено: " + ok;
-                if (fail > 0) result += ", пропущено: " + fail;
-                result += ". Запускай игру!";
-                Toast.makeText(LauncherActivity.this, result, Toast.LENGTH_LONG).show();
-            }
-        });
-});
-
-FrameLayout root = findViewById(android.R.id.content);
-root.addView(fabOptimize, lpOpt);
-        // Автоматическая оптимизация при запуске
-DeviceOptimizer.enablePerformanceHint(this);
-DeviceOptimizer.enableShaderCache(this);
-
-// Автоустановка модов при первом запуске версии
-git.artdeell.mojo.instances.Instance currentInst = 
-    git.artdeell.mojo.instances.Instances.loadSelectedInstance();
-if (currentInst != null && currentInst.versionId != null) {
-    String modsKey = "mods_installed_" + currentInst.versionId;
-    if (!LauncherPreferences.DEFAULT_PREF.getBoolean(modsKey, false)) {
-        Toast.makeText(this, "⚡ Устанавливаю оптимизаторы...", Toast.LENGTH_LONG).show();
-        OptimizationManager.autoInstallMods(this, currentInst.versionId,
-            new OptimizationManager.Callback() {
-                @Override
-                public void onProgress(String msg) {}
-                
-                @Override
-                public void onDone(int ok, int fail) {
-                    LauncherPreferences.DEFAULT_PREF.edit()
-                        .putBoolean(modsKey, true)
-                        .apply();
-                    Toast.makeText(LauncherActivity.this,
-                        "✅ Оптимизация завершена! " + ok + " модов установлено",
-                        Toast.LENGTH_LONG).show();
-                }
-            });
-    }
-}
+        // Кнопка 1: Мод из Загрузок
         mModPicker = registerForActivityResult(
-        new ActivityResultContracts.OpenDocument(),
-        uri -> { if (uri != null) ModInstaller.installFromUri(this, uri); });
-        
-Button fabMod = new Button(this);
-fabMod.setText("🧩 Мод из Загрузок");
-fabMod.setId(View.generateViewId());
-FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
-lp.setMargins(24, 24, 24, 160);
-fabMod.setOnClickListener(v -> mModPicker.launch(new String[]{"application/java-archive", "application/octet-stream", "*/*"}));
-FrameLayout root = findViewById(android.R.id.content);
-root.addView(fabMod, lp);
+                new ActivityResultContracts.OpenDocument(),
+                uri -> { if (uri != null) ModInstaller.installFromUri(this, uri); });
+
+        Button fabMod = new Button(this);
+        fabMod.setText("🧩 Мод из Загрузок");
+        fabMod.setId(View.generateViewId());
+        FrameLayout.LayoutParams lpMod = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lpMod.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
+        lpMod.setMargins(24, 24, 24, 160);
+        fabMod.setOnClickListener(v -> mModPicker.launch(new String[]{"application/java-archive", "application/octet-stream", "*/*"}));
+        root.addView(fabMod, lpMod);
+
+        // Кнопка 2: Оптимизировать
+        Button fabOptimize = new Button(this);
+        fabOptimize.setText("⚡ ОПТИМИЗИРОВАТЬ");
+        fabOptimize.setId(View.generateViewId());
+        FrameLayout.LayoutParams lpOpt = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lpOpt.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
+        lpOpt.setMargins(24, 24, 24, 160);
+        fabOptimize.setOnClickListener(v -> {
+            Instance inst = Instances.loadSelectedInstance();
+            if (inst == null || inst.versionId == null) {
+                Toast.makeText(this, "Сначала выбери версию игры!", Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(this, "🔍 Устанавливаю моды оптимизации...", Toast.LENGTH_LONG).show();
+            OptimizationManager.autoInstallMods(this, inst.versionId,
+                new OptimizationManager.Callback() {
+                    @Override
+                    public void onProgress(String msg) {
+                        Toast.makeText(LauncherActivity.this, msg, Toast.LENGTH_SHORT).show();
+                    }
+                    @Override
+                    public void onDone(int ok, int fail) {
+                        String result = "✅ Готово! Установлено: " + ok;
+                        if (fail > 0) result += ", пропущено: " + fail;
+                        result += ". Запускай игру!";
+                        Toast.makeText(LauncherActivity.this, result, Toast.LENGTH_LONG).show();
+                    }
+                });
+        });
+        root.addView(fabOptimize, lpOpt);
+
+        // === КОНЕЦ КНОПОК ===
+
         ProgressKeeper.addTaskCountListener(mProgressLayout);
         ExtraCore.addExtraListener(ExtraConstants.BACK_PREFERENCE, mBackPreferenceListener);
         ExtraCore.addExtraListener(ExtraConstants.SELECT_AUTH_METHOD, mSelectAuthMethod);
-
         ExtraCore.addExtraListener(ExtraConstants.LAUNCH_GAME, mLaunchGameListener);
 
         new AsyncVersionList().getVersionList(versions -> ExtraCore.setValue(ExtraConstants.RELEASE_TABLE, versions));
@@ -333,11 +286,9 @@ root.addView(fabMod, lp);
         ExtraCore.removeExtraListenerFromValue(ExtraConstants.BACK_PREFERENCE, mBackPreferenceListener);
         ExtraCore.removeExtraListenerFromValue(ExtraConstants.SELECT_AUTH_METHOD, mSelectAuthMethod);
         ExtraCore.removeExtraListenerFromValue(ExtraConstants.LAUNCH_GAME, mLaunchGameListener);
-
         getSupportFragmentManager().unregisterFragmentLifecycleCallbacks(mFragmentCallbackListener);
     }
 
-    /** Custom implementation to feel more natural when a backstack isn't present */
     @Override
     public void onBackPressed() {
         MicrosoftLoginFragment fragment = (MicrosoftLoginFragment) getVisibleFragment(MicrosoftLoginFragment.TAG);
@@ -347,7 +298,6 @@ root.addView(fabMod, lp);
                 return;
             }
         }
-
         super.onBackPressed();
     }
 
@@ -389,7 +339,6 @@ root.addView(fabMod, lp);
         showNotificationPermissionReasoning();
     }
 
-    // Call async
     private void checkPreviousInstalls(){
         final String[] packages = {"git.artdeell.mojo", "git.artdeell.mojo.debug", "git.artdeell.mojo.pub"};
         for(String s : packages){
@@ -423,7 +372,6 @@ root.addView(fabMod, lp);
                 .apply();
     }
 
-    /** Stuff all the view boilerplate here */
     private void bindViews(){
         mFragmentView = findViewById(R.id.container_fragment);
         mSettingsButton = findViewById(R.id.setting_button);

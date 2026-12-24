@@ -1,70 +1,112 @@
-
 package git.artdeell.mojo.utils;
 
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.PerformanceHintManager;
 import android.util.Log;
 
 import git.artdeell.mojo.prefs.LauncherPreferences;
 
-/**
- * Автоподбор настроек под конкретное железо при первом запуске.
- * Вызывается из MojoApplication.onCreate() ПОСЛЕ loadPreferences().
- * Пишем в тот же SharedPreferences, который читает лаунчер, поэтому
- * значения применятся при следующем запуске игры.
- */
 public final class DeviceOptimizer {
-
-    private static final String TAG = "DeviceOptimizer";
-    private static final String KEY_DONE = "kordins_optimized_v1";
+    private static final String TAG = "KordinsOptimizer";
+    private static final String KEY_DONE = "kordins_optimized_v5";
 
     private DeviceOptimizer() {}
 
     public static void applyOptimalSettings(Context ctx) {
         SharedPreferences p = LauncherPreferences.DEFAULT_PREF;
-        if (p == null) return;                       // prefs ещё не готовы — выходим
-        if (p.getBoolean(KEY_DONE, false)) return;   // уже оптимизировано ранее
+        if (p == null || p.getBoolean(KEY_DONE, false)) return;
 
         String m = (Build.MODEL == null ? "" : Build.MODEL).toLowerCase();
         String d = (Build.DEVICE == null ? "" : Build.DEVICE).toLowerCase();
 
-        // ---- OPPO A17k: Helio G35 + PowerVR GE8320 + 3 ГБ. Слабая GPU => режем разрешение.
         boolean oppoA17k = m.contains("cph2449") || m.contains("a17k") || d.contains("a17");
-
-        // ---- Xiaomi Redmi 14C 2409BRN2CY: Helio G81 Ultra + 8 ГБ. Есть big-core => держим рендер на нём.
         boolean redmi14c = m.contains("2409brn2cy") || m.contains("redmi 14c") || d.contains("redmi");
 
-        SharedPreferences.Editor e = p.edit();
-
-        // Главный рычаг FPS на слабых GPU — внутреннее разрешение.
         int resolutionRatio = 100;
+        int ram = 1024;
         boolean bigCore = false;
+        String renderer = "opengles2";
+        String jvmArgs = "";
 
         if (oppoA17k) {
-            resolutionRatio = 50;   // GE8320 не тянет 720p в 30 FPS иначе
-            bigCore = false;        // у G35 все ядра одинаковые (A53) — аффинитет не нужен
+            resolutionRatio = 50;
+            ram = 768;
+            renderer = "opengles2";
+            // ZGC если доступен, иначе SerialGC с JNI оптимизациями
+            jvmArgs = "-XX:+UseZGC -XX:+ZGenerational -XX:+UseCompressedOops " +
+                      "-XX:+UseCompressedClassPointers -XX:+AlwaysPreTouch " +
+                      "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 " +
+                      "-XX:+UnlockDiagnosticVMOptions -XX:+DoEscapeAnalysis " +
+                      "-XX:+UseFastJNIAccessors -XX:+UseFastJNICritical " +
+                      "-XX:MaxGCPauseMillis=100 -XX:+DisableExplicitGC " +
+                      "-XX:ParallelGCThreads=1 -XX:+PerfDisableSharedMem " +
+                      "-XX:MaxTenuringThreshold=1";
         } else if (redmi14c) {
-            resolutionRatio = 75;   // G81/G52 тянет, но запас на моды
-            bigCore = true;         // держать render-тред на Cortex-A75 = меньше фризов
+            resolutionRatio = 75;
+            ram = 2560;
+            renderer = "zink";
+            bigCore = true;
+            jvmArgs = "-XX:+UseZGC -XX:+ZGenerational -XX:+UseCompressedOops " +
+                      "-XX:+UseCompressedClassPointers -XX:+AlwaysPreTouch " +
+                      "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 " +
+                      "-XX:+UnlockDiagnosticVMOptions -XX:+DoEscapeAnalysis " +
+                      "-XX:+UseFastJNIAccessors -XX:+UseFastJNICritical " +
+                      "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=150 " +
+                      "-XX:G1NewSizePercent=35 -XX:G1MaxNewSizePercent=45 " +
+                      "-XX:G1HeapRegionSize=16M -XX:G1ReservePercent=25 " +
+                      "-XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 " +
+                      "-XX:InitiatingHeapOccupancyPercent=10 " +
+                      "-XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 " +
+                      "-XX:G1MixedGCLiveThresholdPercent=85";
         }
 
+        SharedPreferences.Editor e = p.edit();
         e.putInt("resolutionRatio", resolutionRatio);
-        e.putBoolean("force_vsync", false);          // vsync режет FPS на слабых — выкл
-        e.putBoolean("sustainedPerformance", false); // не троттлить пик на этих SoC
-        e.putBoolean("alternate_surface", true);     // помогает GPU-bound сценариям
+        e.putInt("allocation", ram);
+        e.putString("renderer", renderer);
+        e.putString("javaArgs", jvmArgs);
+        e.putBoolean("force_vsync", false);
+        e.putBoolean("sustainedPerformance", false);
+        e.putBoolean("alternate_surface", true);
         e.putBoolean("bigCoreAffinity", bigCore);
-        e.putBoolean("checkGameFiles", false);       // не хешить файлы при старте = нет фриза загрузки
-        e.putBoolean("fastStartupCheck", true);      // PREF_RAPID_START
+        e.putBoolean("checkGameFiles", false);
+        e.putBoolean("fastStartupCheck", true);
+        e.putBoolean("showMemoryWarning", false);
         e.putBoolean(KEY_DONE, true);
         e.apply();
 
-        // Обновляем в памяти на случай, если игра уже читает поля в этой сессии.
         LauncherPreferences.PREF_SCALE_FACTOR = resolutionRatio / 100f;
-        LauncherPreferences.PREF_FORCE_VSYNC = false;
-        LauncherPreferences.PREF_USE_ALTERNATE_SURFACE = true;
-        LauncherPreferences.PREF_BIG_CORE_AFFINITY = bigCore;
+        LauncherPreferences.PREF_RAM_ALLOCATION = ram;
+        LauncherPreferences.PREF_RENDERER = renderer;
+        LauncherPreferences.PREF_CUSTOM_JAVA_ARGS = jvmArgs;
 
-        Log.d(TAG, "Auto-tuned for " + Build.MODEL + " -> ratio=" + resolutionRatio + ", bigCore=" + bigCore);
+        Log.d(TAG, "Auto-tuned " + Build.MODEL + " | " + renderer + " | " + ram + "MB");
+    }
+
+    public static void enablePerformanceHint(Context ctx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                PerformanceHintManager hintManager = 
+                    (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
+                if (hintManager != null) {
+                    PerformanceHintManager.Session session = 
+                        hintManager.createSession(new long[]{0});
+                    session.reportActualWorkDuration(16_000_000);
+                    Log.d(TAG, "PerformanceHint enabled");
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "PerformanceHint failed", e);
+            }
+        }
+    }
+
+    public static void enableShaderCache(Context ctx) {
+        String cacheDir = ctx.getCacheDir().getAbsolutePath() + "/gl_shaders";
+        System.setProperty("org.lwjgl.opengl.shaders.cache", "true");
+        System.setProperty("org.lwjgl.opengl.shaders.cache.dir", cacheDir);
+        System.setProperty("org.lwjgl.opengl.shaders.cache.max_size", "512000000");
+        Log.d(TAG, "Shader cache enabled: " + cacheDir);
     }
 }

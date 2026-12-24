@@ -85,24 +85,37 @@ public final class DeviceOptimizer {
         Log.d(TAG, "Auto-tuned " + Build.MODEL + " | " + renderer + " | " + ram + "MB");
     }
 
-    public static void enablePerformanceHint(Context ctx) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        try {
-            PerformanceHintManager hintManager =
-                    (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
-            if (hintManager != null) {
-                long[] threadIds = {Thread.currentThread().getId()};
-                PerformanceHintManager.Session session =
-                        hintManager.getHintSession(threadIds);
-                if (session != null) {
-                    session.setPreferredUpdateRateNanos(16_000_000); // 60 FPS
-                    Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "PerformanceHint failed", e);
-        }
+public static void enablePerformanceHint(Context ctx) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        // Android 11 и ниже — PerformanceHint не поддерживается
+        Log.d(TAG, "PerformanceHint not available on Android < 12");
+        return;
     }
+    
+    try {
+        PerformanceHintManager hintManager = 
+            (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
+        
+        if (hintManager == null) {
+            Log.d(TAG, "PerformanceHintManager not available");
+            return;
+        }
+        
+        // Получаем ID текущего потока (рендер-поток Minecraft)
+        long[] threadIds = {Thread.currentThread().getId()};
+        
+        // Android 12 (API 31) — createSession
+        PerformanceHintManager.Session session = hintManager.createSession(threadIds);
+        
+        if (session != null) {
+            // Устанавливаем целевой FPS 60 (16 миллисекунд на кадр)
+            session.setPreferredUpdateRateNanos(16_000_000L);
+            Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
+        }
+    } catch (Exception e) {
+        Log.e(TAG, "PerformanceHint failed: " + e.getMessage());
+    }
+}
 }
 
 

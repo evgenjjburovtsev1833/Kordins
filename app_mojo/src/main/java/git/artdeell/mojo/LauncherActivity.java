@@ -67,11 +67,18 @@ public class LauncherActivity extends BaseActivity {
     private static ActivityResultLauncher<String> mRequestPermissionLauncher;
     private ActivityResultLauncher<String[]> mModPicker;
 
+    // Ссылка на контейнер кнопок (чтобы скрывать/показывать)
+    private LinearLayout mActionButtonsRow;
+
     private final FragmentManager.FragmentLifecycleCallbacks mFragmentCallbackListener = new FragmentManager.FragmentLifecycleCallbacks() {
         @Override
         public void onFragmentResumed(@NonNull FragmentManager fm, @NonNull Fragment f) {
             mSettingsButton.setImageDrawable(ContextCompat.getDrawable(getBaseContext(), f instanceof MainMenuFragment
                     ? R.drawable.ic_px_sliders : R.drawable.ic_px_home));
+            // Показываем кнопки только в главном меню
+            if (mActionButtonsRow != null) {
+                mActionButtonsRow.setVisibility(f instanceof MainMenuFragment ? View.VISIBLE : View.GONE);
+            }
         }
     };
 
@@ -85,6 +92,7 @@ public class LauncherActivity extends BaseActivity {
         if(!value || manager.isStateSaved()) return false;
         Fragment fragment = manager.findFragmentById(mFragmentView.getId());
         if(!(fragment instanceof MainMenuFragment)) return false;
+
         Tools.swapFragment(this, SelectAuthFragment.class, SelectAuthFragment.TAG, null);
         return false;
     };
@@ -187,28 +195,28 @@ public class LauncherActivity extends BaseActivity {
         DeviceOptimizer.enablePerformanceHint(this);
         DeviceOptimizer.enableShaderCache(this);
 
-        // === КНОПКИ (root объявлен ОДИН раз) ===
+        // === КНОПКИ ДЕЙСТВИЙ (только в меню) ===
         FrameLayout root = findViewById(android.R.id.content);
         float density = getResources().getDisplayMetrics().density;
 
-        // Кнопка 1: Мод из Загрузок
+        // Кнопка 1: Мод из папки
         mModPicker = registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(),
                 uri -> { if (uri != null) ModInstaller.installFromUri(this, uri); });
 
-        Button btnMod = makePillButton("🧩  Мод из папки", 0xFF1976D2);
+        Button btnMod = makePillButton("Мод из папки", 0xFF1976D2);
         btnMod.setOnClickListener(v -> mModPicker.launch(
                 new String[]{"application/java-archive", "application/octet-stream", "*/*"}));
 
-        // Кнопка 2: Оптимизировать
-        Button btnOpt = makePillButton("⚡  Ускорить игру", 0xFF2E7D32);
+        // Кнопка 2: Ускорить игру
+        Button btnOpt = makePillButton("Ускорить игру", 0xFF2E7D32);
         btnOpt.setOnClickListener(v -> {
             Instance inst = Instances.loadSelectedInstance();
             if (inst == null || inst.versionId == null) {
                 Toast.makeText(this, "Сначала выбери версию игры!", Toast.LENGTH_LONG).show();
                 return;
             }
-            Toast.makeText(this, "🔍 Устанавливаю моды...", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Устанавливаю моды...", Toast.LENGTH_LONG).show();
             OptimizationManager.autoInstallMods(this, inst.versionId,
                 new OptimizationManager.Callback() {
                     @Override public void onProgress(String msg) {
@@ -216,7 +224,7 @@ public class LauncherActivity extends BaseActivity {
                     }
                     @Override public void onDone(int ok, int fail) {
                         Toast.makeText(LauncherActivity.this,
-                                "✅ Готово: " + ok + " установлено" + (fail > 0 ? ", " + fail + " пропущено" : "") + ". Играй!",
+                                "Готово: " + ok + " установлено" + (fail > 0 ? ", " + fail + " пропущено" : "") + ". Играй!",
                                 Toast.LENGTH_LONG).show();
                     }
                 });
@@ -238,6 +246,9 @@ public class LauncherActivity extends BaseActivity {
         lpRow.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
         lpRow.bottomMargin = (int)(170 * density);
         root.addView(row, lpRow);
+
+        // Сохраняем ссылку для управления видимостью
+        mActionButtonsRow = row;
         // === КОНЕЦ КНОПОК ===
 
         ProgressKeeper.addTaskCountListener(mProgressLayout);
@@ -256,7 +267,7 @@ public class LauncherActivity extends BaseActivity {
         mProgressLayout.observe(ProgressLayout.DATA_MIGRATION);
     }
 
-    // Helper: создаёт стильную кнопку-пилюлю как в Mojo
+    // Helper: создаёт стильную кнопку-пилюлю
     private Button makePillButton(String text, int bgColor) {
         Button b = new Button(this);
         b.setText(text);

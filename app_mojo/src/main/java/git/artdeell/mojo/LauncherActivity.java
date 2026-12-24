@@ -205,6 +205,51 @@ public class LauncherActivity extends BaseActivity {
 DeviceOptimizer.enablePerformanceHint(this);
 DeviceOptimizer.enableShaderCache(this);
 
+// Кнопка "⚡ Оптимизировать"
+Button fabOptimize = new Button(this);
+fabOptimize.setText("⚡ ОПТИМИЗИРОВАТЬ");
+fabOptimize.setId(View.generateViewId());
+fabOptimize.setTextSize(14);
+fabOptimize.setPadding(32, 16, 32, 16);
+
+FrameLayout.LayoutParams lpOpt = new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.WRAP_CONTENT,
+        FrameLayout.LayoutParams.WRAP_CONTENT);
+lpOpt.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
+lpOpt.setMargins(24, 24, 24, 160);
+
+fabOptimize.setOnClickListener(v -> {
+    Instance inst = Instances.loadSelectedInstance();
+    if (inst == null || inst.versionId == null) {
+        Toast.makeText(this, "Сначала выбери версию игры!", Toast.LENGTH_LONG).show();
+        return;
+    }
+    
+    Toast.makeText(this, "🔍 Устанавливаю моды оптимизации...", Toast.LENGTH_LONG).show();
+    
+    OptimizationManager.autoInstallMods(this, inst.versionId,
+        new OptimizationManager.Callback() {
+            @Override
+            public void onProgress(String msg) {
+                Toast.makeText(LauncherActivity.this, msg, Toast.LENGTH_SHORT).show();
+            }
+            
+            @Override
+            public void onDone(int ok, int fail) {
+                String result = "✅ Готово! Установлено: " + ok;
+                if (fail > 0) result += ", пропущено: " + fail;
+                result += ". Запускай игру!";
+                Toast.makeText(LauncherActivity.this, result, Toast.LENGTH_LONG).show();
+            }
+        });
+});
+
+FrameLayout root = findViewById(android.R.id.content);
+root.addView(fabOptimize, lpOpt);
+        // Автоматическая оптимизация при запуске
+DeviceOptimizer.enablePerformanceHint(this);
+DeviceOptimizer.enableShaderCache(this);
+
 // Автоустановка модов при первом запуске версии
 git.artdeell.mojo.instances.Instance currentInst = 
     git.artdeell.mojo.instances.Instances.loadSelectedInstance();

@@ -85,27 +85,32 @@ public final class DeviceOptimizer {
     }
 
     public static void enablePerformanceHint(Context ctx) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            Log.d(TAG, "PerformanceHint not available on Android < 12");
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        Log.d(TAG, "PerformanceHint not available on Android < 12");
+        return;
+    }
+    try {
+        PerformanceHintManager hintManager =
+            (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
+        if (hintManager == null) {
+            Log.d(TAG, "PerformanceHintManager not available");
             return;
         }
-        try {
-            PerformanceHintManager hintManager =
-                (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
-            if (hintManager == null) {
-                Log.d(TAG, "PerformanceHintManager not available");
-                return;
-            }
-            long[] threadIds = {Thread.currentThread().getId()};
-            PerformanceHintManager.Session session = hintManager.createSession(threadIds);
-            if (session != null) {
+        long[] threadIds = {Thread.currentThread().getId()};
+        // ПРАВИЛЬНО: getHintSession, а не createSession
+        PerformanceHintManager.HintSession session = hintManager.getHintSession(threadIds);
+        if (session != null) {
+            // setPreferredUpdateRateNanos доступен с Android 13 (API 33)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 session.setPreferredUpdateRateNanos(16_000_000L);
-                Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
             }
-        } catch (Exception e) {
-            Log.e(TAG, "PerformanceHint failed: " + e.getMessage());
+            session.reportActualWorkDuration(16_000_000L);
+            Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
         }
+    } catch (Exception e) {
+        Log.e(TAG, "PerformanceHint failed: " + e.getMessage());
     }
+}
 
     public static void enableShaderCache(Context ctx) {
         String cacheDir = ctx.getCacheDir().getAbsolutePath() + "/gl_shaders";

@@ -51,6 +51,8 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.net.Uri;
 import git.artdeell.mojo.modding.ModInstaller;
+import git.artdeell.mojo.utils.DeviceOptimizer;
+import git.artdeell.mojo.modding.OptimizationManager;
 
 public class LauncherActivity extends BaseActivity {
     public static final String SETTING_FRAGMENT_TAG = "SETTINGS_FRAGMENT";

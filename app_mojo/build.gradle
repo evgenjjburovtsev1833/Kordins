@@ -78,7 +78,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "git.artdeell.mjlaunch"
+        applicationId "git.kordins.launcher"
         minSdkVersion 21
         targetSdkVersion 36
         versionCode getDateSeconds()

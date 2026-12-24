@@ -194,8 +194,8 @@ public class LauncherActivity extends BaseActivity {
         mSettingsButton.setOnClickListener(mSettingButtonListener);
         mModPicker = registerForActivityResult(
         new ActivityResultContracts.OpenDocument(),
-        uri -> { if (uri != null && uri.length > 0) ModInstaller.installFromUri(this, uri[0]); });
-
+        uri -> { if (uri != null) ModInstaller.installFromUri(this, uri); });
+        
 Button fabMod = new Button(this);
 fabMod.setText("🧩 Мод из Загрузок");
 fabMod.setId(View.generateViewId());

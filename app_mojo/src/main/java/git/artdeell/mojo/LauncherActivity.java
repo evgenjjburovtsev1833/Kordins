@@ -192,6 +192,20 @@ public class LauncherActivity extends BaseActivity {
         ProgressKeeper.addTaskCountListener((mProgressServiceKeeper = new ProgressServiceKeeper(this)));
 
         mSettingsButton.setOnClickListener(mSettingButtonListener);
+        mModPicker = registerForActivityResult(
+        new ActivityResultContracts.OpenDocument(),
+        uri -> { if (uri != null && uri.length > 0) ModInstaller.installFromUri(this, uri[0]); });
+
+Button fabMod = new Button(this);
+fabMod.setText("🧩 Мод из Загрузок");
+fabMod.setId(View.generateViewId());
+FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
+lp.setMargins(24, 24, 24, 160);
+fabMod.setOnClickListener(v -> mModPicker.launch(new String[]{"application/java-archive", "application/octet-stream", "*/*"}));
+FrameLayout root = findViewById(android.R.id.content);
+root.addView(fabMod, lp);
         ProgressKeeper.addTaskCountListener(mProgressLayout);
         ExtraCore.addExtraListener(ExtraConstants.BACK_PREFERENCE, mBackPreferenceListener);
         ExtraCore.addExtraListener(ExtraConstants.SELECT_AUTH_METHOD, mSelectAuthMethod);

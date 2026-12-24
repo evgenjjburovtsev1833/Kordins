@@ -192,6 +192,34 @@ public class LauncherActivity extends BaseActivity {
         ProgressKeeper.addTaskCountListener((mProgressServiceKeeper = new ProgressServiceKeeper(this)));
 
         mSettingsButton.setOnClickListener(mSettingButtonListener);
+        // Автоматическая оптимизация при запуске
+DeviceOptimizer.enablePerformanceHint(this);
+DeviceOptimizer.enableShaderCache(this);
+
+// Автоустановка модов при первом запуске версии
+git.artdeell.mojo.instances.Instance currentInst = 
+    git.artdeell.mojo.instances.Instances.loadSelectedInstance();
+if (currentInst != null && currentInst.versionId != null) {
+    String modsKey = "mods_installed_" + currentInst.versionId;
+    if (!LauncherPreferences.DEFAULT_PREF.getBoolean(modsKey, false)) {
+        Toast.makeText(this, "⚡ Устанавливаю оптимизаторы...", Toast.LENGTH_LONG).show();
+        OptimizationManager.autoInstallMods(this, currentInst.versionId,
+            new OptimizationManager.Callback() {
+                @Override
+                public void onProgress(String msg) {}
+                
+                @Override
+                public void onDone(int ok, int fail) {
+                    LauncherPreferences.DEFAULT_PREF.edit()
+                        .putBoolean(modsKey, true)
+                        .apply();
+                    Toast.makeText(LauncherActivity.this,
+                        "✅ Оптимизация завершена! " + ok + " модов установлено",
+                        Toast.LENGTH_LONG).show();
+                }
+            });
+    }
+}
         mModPicker = registerForActivityResult(
         new ActivityResultContracts.OpenDocument(),
         uri -> { if (uri != null) ModInstaller.installFromUri(this, uri); });

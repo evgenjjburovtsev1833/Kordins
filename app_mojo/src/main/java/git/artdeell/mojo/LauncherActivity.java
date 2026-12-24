@@ -6,6 +6,8 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.system.Os;
@@ -13,6 +15,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -82,7 +85,6 @@ public class LauncherActivity extends BaseActivity {
         if(!value || manager.isStateSaved()) return false;
         Fragment fragment = manager.findFragmentById(mFragmentView.getId());
         if(!(fragment instanceof MainMenuFragment)) return false;
-
         Tools.swapFragment(this, SelectAuthFragment.class, SelectAuthFragment.TAG, null);
         return false;
     };
@@ -100,24 +102,19 @@ public class LauncherActivity extends BaseActivity {
 
     private final ExtraListener<Boolean> mLaunchGameListener = (key, value) -> {
         if(!ProgressLayout.ensureNoOngoingTasks(this)) return false;
-
         Instance selectedInstance = Instances.loadSelectedInstance();
-
         if(selectedInstance == null) {
             Toast.makeText(this, R.string.no_instance, Toast.LENGTH_LONG).show();
             return false;
         }
-
         if(selectedInstance.installer != null) {
             selectedInstance.installer.start();
             return false;
         }
-
         if (!Tools.isValidString(selectedInstance.versionId)){
             Toast.makeText(this, R.string.error_no_version, Toast.LENGTH_LONG).show();
             return false;
         }
-
         if(Accounts.getCurrent() == null){
             Toast.makeText(this, R.string.no_saved_accounts, Toast.LENGTH_LONG).show();
             ExtraCore.setValue(ExtraConstants.SELECT_AUTH_METHOD, true);
@@ -167,9 +164,9 @@ public class LauncherActivity extends BaseActivity {
         }
 
         IconCacheJanitor.runJanitor();
-
         getWindow().setBackgroundDrawable(null);
         bindViews();
+
         mRequestPermissionLauncher = this.registerForActivityResult(
                 new ActivityResultContracts.RequestPermission(),
                 isAllowed -> {
@@ -186,60 +183,61 @@ public class LauncherActivity extends BaseActivity {
 
         mSettingsButton.setOnClickListener(mSettingButtonListener);
 
-        // === АВТОМАТИЧЕСКАЯ ОПТИМИЗАЦИЯ ===
+        // === АВТООПТИМИЗАЦИЯ ===
         DeviceOptimizer.enablePerformanceHint(this);
         DeviceOptimizer.enableShaderCache(this);
 
         // === КНОПКИ (root объявлен ОДИН раз) ===
         FrameLayout root = findViewById(android.R.id.content);
+        float density = getResources().getDisplayMetrics().density;
 
         // Кнопка 1: Мод из Загрузок
         mModPicker = registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(),
                 uri -> { if (uri != null) ModInstaller.installFromUri(this, uri); });
 
-        Button fabMod = new Button(this);
-        fabMod.setText("🧩 Мод из Загрузок");
-        fabMod.setId(View.generateViewId());
-        FrameLayout.LayoutParams lpMod = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        lpMod.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
-        lpMod.setMargins(24, 24, 24, 160);
-        fabMod.setOnClickListener(v -> mModPicker.launch(new String[]{"application/java-archive", "application/octet-stream", "*/*"}));
-        root.addView(fabMod, lpMod);
+        Button btnMod = makePillButton("🧩  Мод из папки", 0xFF1976D2);
+        btnMod.setOnClickListener(v -> mModPicker.launch(
+                new String[]{"application/java-archive", "application/octet-stream", "*/*"}));
 
         // Кнопка 2: Оптимизировать
-        Button fabOptimize = new Button(this);
-        fabOptimize.setText("⚡ ОПТИМИЗИРОВАТЬ");
-        fabOptimize.setId(View.generateViewId());
-        FrameLayout.LayoutParams lpOpt = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        lpOpt.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
-        lpOpt.setMargins(24, 24, 24, 160);
-        fabOptimize.setOnClickListener(v -> {
+        Button btnOpt = makePillButton("⚡  Ускорить игру", 0xFF2E7D32);
+        btnOpt.setOnClickListener(v -> {
             Instance inst = Instances.loadSelectedInstance();
             if (inst == null || inst.versionId == null) {
                 Toast.makeText(this, "Сначала выбери версию игры!", Toast.LENGTH_LONG).show();
                 return;
             }
-            Toast.makeText(this, "🔍 Устанавливаю моды оптимизации...", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "🔍 Устанавливаю моды...", Toast.LENGTH_LONG).show();
             OptimizationManager.autoInstallMods(this, inst.versionId,
                 new OptimizationManager.Callback() {
-                    @Override
-                    public void onProgress(String msg) {
+                    @Override public void onProgress(String msg) {
                         Toast.makeText(LauncherActivity.this, msg, Toast.LENGTH_SHORT).show();
                     }
-                    @Override
-                    public void onDone(int ok, int fail) {
-                        String result = "✅ Готово! Установлено: " + ok;
-                        if (fail > 0) result += ", пропущено: " + fail;
-                        result += ". Запускай игру!";
-                        Toast.makeText(LauncherActivity.this, result, Toast.LENGTH_LONG).show();
+                    @Override public void onDone(int ok, int fail) {
+                        Toast.makeText(LauncherActivity.this,
+                                "✅ Готово: " + ok + " установлено" + (fail > 0 ? ", " + fail + " пропущено" : "") + ". Играй!",
+                                Toast.LENGTH_LONG).show();
                     }
                 });
         });
-        root.addView(fabOptimize, lpOpt);
 
+        // Ряд по центру, над кнопкой играть
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER);
+
+        LinearLayout.LayoutParams lpBtn = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpBtn.setMargins((int)(8*density), 0, (int)(8*density), 0);
+        row.addView(btnMod, lpBtn);
+        row.addView(btnOpt, lpBtn);
+
+        FrameLayout.LayoutParams lpRow = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lpRow.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL;
+        lpRow.bottomMargin = (int)(170 * density);
+        root.addView(row, lpRow);
         // === КОНЕЦ КНОПОК ===
 
         ProgressKeeper.addTaskCountListener(mProgressLayout);
@@ -256,6 +254,25 @@ public class LauncherActivity extends BaseActivity {
         mProgressLayout.observe(ProgressLayout.DOWNLOAD_VERSION_LIST);
         mProgressLayout.observe(ProgressLayout.INSTANCE_INSTALL);
         mProgressLayout.observe(ProgressLayout.DATA_MIGRATION);
+    }
+
+    // Helper: создаёт стильную кнопку-пилюлю как в Mojo
+    private Button makePillButton(String text, int bgColor) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(0xFFFFFFFF);
+        b.setTextSize(14);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(48, 24, 48, 24);
+
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(28 * density);
+        b.setBackground(bg);
+        b.setElevation(6 * density);
+        return b;
     }
 
     @Override
@@ -348,33 +365,4 @@ public class LauncherActivity extends BaseActivity {
                     new AlertDialog.Builder(this)
                         .setTitle(R.string.migration_progress_warning_title)
                         .setMessage(R.string.migration_notice)
-                        .setPositiveButton(android.R.string.ok, (d, button) -> LauncherPreferences.DEFAULT_PREF.edit().putBoolean("migrationNotice", false).apply())
-                        .setOnDismissListener(d -> LauncherPreferences.PREF_MIGRATION_NOTICE = false)
-                        .show());
-            break;
-        }
-    }
-
-    private void showNotificationPermissionReasoning() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.notification_permission_dialog_title)
-                .setMessage(R.string.notification_permission_dialog_text)
-                .setPositiveButton(android.R.string.ok, (d, w) ->
-                        askForPermission(33, Manifest.permission.POST_NOTIFICATIONS))
-                .setNegativeButton(android.R.string.cancel, (d, w)-> handleNoNotificationPermission())
-                .show();
-    }
-
-    private void handleNoNotificationPermission() {
-        LauncherPreferences.PREF_SKIP_NOTIFICATION_PERMISSION_CHECK = true;
-        LauncherPreferences.DEFAULT_PREF.edit()
-                .putBoolean(LauncherPreferences.PREF_KEY_SKIP_NOTIFICATION_CHECK, true)
-                .apply();
-    }
-
-    private void bindViews(){
-        mFragmentView = findViewById(R.id.container_fragment);
-        mSettingsButton = findViewById(R.id.setting_button);
-        mProgressLayout = findViewById(R.id.progress_layout);
-    }
-}
+                        .setPositiveButton(android.R.string.ok, (d, button) -> LauncherPreferences.DEFAULT_PREF.edit().putBoolean("migrationNotice", false).

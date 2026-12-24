@@ -77,6 +77,7 @@ public class MojoApplication extends Application {
 				// Implicitly initializes early constants and storage constants.
 				// Required to run the main activity properly.
 				LauncherPreferences.loadPreferences(this);
+				git.artdeell.mojo.utils.DeviceOptimizer.applyOptimalSettings(this);
 			} else {
 				// In other cases, only initialize enough for the basicmost basics to work
 				// and not explode.

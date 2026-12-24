@@ -86,21 +86,25 @@ public final class DeviceOptimizer {
     }
 
     public static void enablePerformanceHint(Context ctx) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                PerformanceHintManager hintManager = 
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+            PerformanceHintManager hintManager =
                     (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
-                if (hintManager != null) {
-                    PerformanceHintManager.Session session = 
-                        hintManager.createSession(new long[]{0});
-                    session.reportActualWorkDuration(16_000_000);
-                    Log.d(TAG, "PerformanceHint enabled");
+            if (hintManager != null) {
+                long[] threadIds = {Thread.currentThread().getId()};
+                PerformanceHintManager.Session session =
+                        hintManager.getHintSession(threadIds);
+                if (session != null) {
+                    session.setPreferredUpdateRateNanos(16_000_000); // 60 FPS
+                    Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
                 }
-            } catch (Exception e) {
-                Log.e(TAG, "PerformanceHint failed", e);
             }
+        } catch (Exception e) {
+            Log.e(TAG, "PerformanceHint failed", e);
         }
     }
+}
+
 
     public static void enableShaderCache(Context ctx) {
         String cacheDir = ctx.getCacheDir().getAbsolutePath() + "/gl_shaders";

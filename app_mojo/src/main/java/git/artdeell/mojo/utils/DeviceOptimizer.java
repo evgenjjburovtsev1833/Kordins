@@ -10,7 +10,7 @@ import git.artdeell.mojo.prefs.LauncherPreferences;
 
 public final class DeviceOptimizer {
     private static final String TAG = "KordinsOptimizer";
-    private static final String KEY_DONE = "kordins_optimized_v5";
+    private static final String KEY_DONE = "kordins_optimized_v6";
 
     private DeviceOptimizer() {}
 
@@ -34,7 +34,6 @@ public final class DeviceOptimizer {
             resolutionRatio = 50;
             ram = 768;
             renderer = "opengles2";
-            // ZGC если доступен, иначе SerialGC с JNI оптимизациями
             jvmArgs = "-XX:+UseZGC -XX:+ZGenerational -XX:+UseCompressedOops " +
                       "-XX:+UseCompressedClassPointers -XX:+AlwaysPreTouch " +
                       "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 " +
@@ -85,39 +84,28 @@ public final class DeviceOptimizer {
         Log.d(TAG, "Auto-tuned " + Build.MODEL + " | " + renderer + " | " + ram + "MB");
     }
 
-public static void enablePerformanceHint(Context ctx) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        // Android 11 и ниже — PerformanceHint не поддерживается
-        Log.d(TAG, "PerformanceHint not available on Android < 12");
-        return;
-    }
-    
-    try {
-        PerformanceHintManager hintManager = 
-            (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
-        
-        if (hintManager == null) {
-            Log.d(TAG, "PerformanceHintManager not available");
+    public static void enablePerformanceHint(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            Log.d(TAG, "PerformanceHint not available on Android < 12");
             return;
         }
-        
-        // Получаем ID текущего потока (рендер-поток Minecraft)
-        long[] threadIds = {Thread.currentThread().getId()};
-        
-        // Android 12 (API 31) — createSession
-        PerformanceHintManager.Session session = hintManager.createSession(threadIds);
-        
-        if (session != null) {
-            // Устанавливаем целевой FPS 60 (16 миллисекунд на кадр)
-            session.setPreferredUpdateRateNanos(16_000_000L);
-            Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
+        try {
+            PerformanceHintManager hintManager =
+                (PerformanceHintManager) ctx.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
+            if (hintManager == null) {
+                Log.d(TAG, "PerformanceHintManager not available");
+                return;
+            }
+            long[] threadIds = {Thread.currentThread().getId()};
+            PerformanceHintManager.Session session = hintManager.createSession(threadIds);
+            if (session != null) {
+                session.setPreferredUpdateRateNanos(16_000_000L);
+                Log.d(TAG, "PerformanceHint enabled for thread " + threadIds[0]);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "PerformanceHint failed: " + e.getMessage());
         }
-    } catch (Exception e) {
-        Log.e(TAG, "PerformanceHint failed: " + e.getMessage());
     }
-}
-}
-
 
     public static void enableShaderCache(Context ctx) {
         String cacheDir = ctx.getCacheDir().getAbsolutePath() + "/gl_shaders";

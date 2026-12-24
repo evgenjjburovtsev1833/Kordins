@@ -365,4 +365,33 @@ public class LauncherActivity extends BaseActivity {
                     new AlertDialog.Builder(this)
                         .setTitle(R.string.migration_progress_warning_title)
                         .setMessage(R.string.migration_notice)
-                        .setPositiveButton(android.R.string.ok, (d, button) -> LauncherPreferences.DEFAULT_PREF.edit().putBoolean("migrationNotice", false).
+                        .setPositiveButton(android.R.string.ok, (d, button) -> LauncherPreferences.DEFAULT_PREF.edit().putBoolean("migrationNotice", false).apply())
+                        .setOnDismissListener(d -> LauncherPreferences.PREF_MIGRATION_NOTICE = false)
+                        .show());
+            break;
+        }
+    }
+
+    private void showNotificationPermissionReasoning() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.notification_permission_dialog_title)
+                .setMessage(R.string.notification_permission_dialog_text)
+                .setPositiveButton(android.R.string.ok, (d, w) ->
+                        askForPermission(33, Manifest.permission.POST_NOTIFICATIONS))
+                .setNegativeButton(android.R.string.cancel, (d, w)-> handleNoNotificationPermission())
+                .show();
+    }
+
+    private void handleNoNotificationPermission() {
+        LauncherPreferences.PREF_SKIP_NOTIFICATION_PERMISSION_CHECK = true;
+        LauncherPreferences.DEFAULT_PREF.edit()
+                .putBoolean(LauncherPreferences.PREF_KEY_SKIP_NOTIFICATION_CHECK, true)
+                .apply();
+    }
+
+    private void bindViews(){
+        mFragmentView = findViewById(R.id.container_fragment);
+        mSettingsButton = findViewById(R.id.setting_button);
+        mProgressLayout = findViewById(R.id.progress_layout);
+    }
+}
